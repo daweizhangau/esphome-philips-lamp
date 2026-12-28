@@ -1,0 +1,52 @@
+# The component built as a PC program, for tests/simtest.py. The "serial port" is a link the test makes.
+esphome:
+  name: lamp-test
+
+host:
+  mac_address: "02:00:00:00:00:01"
+
+logger:
+  level: DEBUG
+
+api:
+  actions:
+    - action: send_lamp_command
+      variables:
+        command: string
+      then:
+        - lambda: id(lamp).send_raw(command);
+
+external_components:
+  - source: {type: local, path: ../components}
+
+uart:
+  id: lamp_uart
+  port: /tmp/philips-lamp-test
+  baud_rate: 115200
+
+philips_sread:
+  id: lamp
+  uart_id: lamp_uart
+
+light:
+  - {platform: philips_sread, type: main, name: Main light}
+  - {platform: philips_sread, type: ambient, name: Ambient light}
+switch:
+  - platform: philips_sread
+    eyecare: {name: Eyecare mode}
+    night_light: {name: Smart night light}
+    eye_fatigue_reminder: {name: Eye fatigue reminder}
+select:
+  - platform: philips_sread
+    scene: {name: Scene}
+number:
+  - platform: philips_sread
+    delay_off: {name: Turn off after}
+binary_sensor:
+  - platform: philips_sread
+    lamp_link: {name: Lamp link}
+text_sensor:
+  - platform: philips_sread
+    model: {name: Lamp model}
+    mcu_version: {name: Lamp MCU version}
+    last_message: {name: Last lamp message}

@@ -1,0 +1,8 @@
+# Copy secrets.yaml.example to secrets.yaml, fill it in, then: esphome compile lamp.yaml
+packages:
+  common: !include common.yaml
+
+api:
+  reboot_timeout: 0s
+  encryption:
+    key: !secret api_key

@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  ESPHOME_VERSION: "2026.12.2"
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install ESPHome
+        run: pip install "esphome==$ESPHOME_VERSION"
+      - name: Create placeholder secrets
+        run: |
+          printf '%s: ci-placeholder\n' wifi_ssid wifi_password wifi_hotspot_password ota_password > secrets.yaml
+          echo "api_key: \"$(openssl rand -base64 32)\"" >> secrets.yaml
+      # Only checks that it builds. Built images are not published: they contain GPLv3 code from ESPHome.
+      - name: Compile
+        run: esphome compile lamp.yaml
+
+  simulated-lamp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install ESPHome
+        run: pip install "esphome==$ESPHOME_VERSION"
+      - name: Build the component as a PC program
+        run: esphome compile tests/host-test.yaml
+      - name: Test against a simulated lamp
+        run: for form in commas spaces single; do python tests/simtest.py $form; done

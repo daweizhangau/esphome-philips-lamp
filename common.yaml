@@ -1,0 +1,98 @@
+# The lamp itself; lamp.yaml adds the Home Assistant connection.
+# Philips / Xiaomi desk lamp 2, 9290012681. Wi-Fi module MHCW03P = ESP8285, 2 MB flash.
+
+substitutions:
+  name: philips-lamp
+  friendly_name: Philips Lamp
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.12.2  # the component uses a light function older versions lack
+
+esp8266:
+  # Same chip family. Chosen over "esp8285" because ESPHome takes that board to have 1 MB.
+  board: esp_wroom_02
+  board_flash_mode: dout
+
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [philips_sread]
+
+# UART0 belongs to the lamp MCU, so logs go to GPIO2 (module pin 8) and over Wi-Fi
+logger:
+  level: DEBUG
+  hardware_uart: UART1
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  reboot_timeout: 0s
+  # Fallback hotspot, only while your Wi-Fi can't be reached
+  ap:
+    ssid: ${friendly_name} Fallback
+    password: !secret wifi_hotspot_password
+
+captive_portal:
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+uart:
+  id: lamp_uart
+  tx_pin: GPIO15  # module pin 3, to R1
+  rx_pin: GPIO13  # module pin 4, to R2
+  baud_rate: 115200
+  rx_buffer_size: 512
+
+philips_sread:
+  id: lamp
+  uart_id: lamp_uart
+
+light:
+  - platform: philips_sread
+    type: main
+    name: Main light
+    icon: mdi:desk-lamp
+  - platform: philips_sread
+    type: ambient
+    name: Ambient light
+    icon: mdi:wall-sconce-flat
+
+switch:
+  - platform: philips_sread
+    eyecare:
+      name: Eyecare mode
+    night_light:
+      name: Smart night light
+    eye_fatigue_reminder:
+      name: Eye fatigue reminder
+
+select:
+  - platform: philips_sread
+    scene:
+      name: Scene
+
+number:
+  - platform: philips_sread
+    delay_off:
+      name: Turn off after
+
+binary_sensor:
+  - platform: philips_sread
+    lamp_link:
+      name: Lamp link
+
+text_sensor:
+  - platform: philips_sread
+    model:
+      name: Lamp model
+    mcu_version:
+      name: Lamp MCU version
+
+button:
+  - platform: restart
+    name: Restart Wi-Fi module
