@@ -14,7 +14,10 @@ no parts are swapped. The lamp's own controller keeps driving the LEDs and touch
 ## What you get
 
 - Main and ambient light with brightness
-- Eye-care mode and its three scenes, smart night light, eye fatigue reminder, off timer
+- Eye-care mode and its three scenes, smart night light, eye fatigue reminder
+- Off timer up to 6 hours (`max_value` and `step` in `common.yaml`). The lamp's own timer stops at 60 minutes, so for
+  longer ones the Wi-Fi module keeps restarting it. If the module loses its place, for example in a restart, the lamp turns
+  off early, within an hour
 - Changes made on the touch keys show up in Home Assistant
 
 The ambient light can't run without the main light. That is how the lamp works, see [PROTOCOL.md](PROTOCOL.md).

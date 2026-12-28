@@ -34,7 +34,7 @@ COMMANDS = {
     "set_notifyuser": "notifystatus",
     "delay_off": "dvalue",
 }
-LIMITS = {"bright": (1, 100), "ambvalue": (1, 100), "scene_num": (1, 3)}
+LIMITS = {"bright": (1, 100), "ambvalue": (1, 100), "scene_num": (1, 3), "dvalue": (0, 60)}
 
 
 def fmt(value):
@@ -50,7 +50,7 @@ class Lamp:
                           eyecare="on", scene_num=3, bls="on", dvalue=0)
         self.sets, self.notices, self.bad_answers, self.outbox = [], [], [], []
         self.silent = False
-        self.deaf_until = time.time() + 4  # requests made during start-up get lost
+        self.deaf_until = 0
         self.master, slave = pty.openpty()
         tty.setraw(self.master)
         tty.setraw(slave)
@@ -103,6 +103,7 @@ class Lamp:
             self.set_props(power="on")  # the ambient light can't run alone
 
     async def run(self):
+        self.deaf_until = time.time() + 4  # requests made during start-up get lost
         received = b""
         while True:
             await asyncio.sleep(0.05)
@@ -164,6 +165,7 @@ class Test:
                 await asyncio.sleep(0.2)
         entities, self.services = await self.api.list_entities_services()
         self.keys = {e.name: e.key for e in entities}
+        self.entities = {e.name: e for e in entities}
         self.api.subscribe_states(self.on_state)
 
     async def raw(self, command):
@@ -233,6 +235,51 @@ class Test:
         self.sent("switches, timer, scene", 'set_eyecare "off"', 'enable_bl "off"', 'set_notifyuser "on"',
                   "delay_off 30", "set_user_scene 2")
 
+        timer = self.entities["Turn off after"]
+        self.check("timer range and step", (timer.min_value, timer.max_value, timer.step) == (0, 360, 5), timer)
+        api.number_command(timer.key, 60)
+        await asyncio.sleep(1)
+        api.number_command(timer.key, 0)
+        await asyncio.sleep(1)
+        self.sent("longest timer, then cancel", "delay_off 60", "delay_off 0")
+        self.check("the lamp accepted both", lamp.state["dvalue"] == 0 and self.get("Turn off after") == 0)
+
+        api.number_command(timer.key, 360)
+        await asyncio.sleep(6)
+        self.sent("a long timer starts with the lamp's longest", "delay_off 60")
+        self.check("and shows the whole time", self.get("Turn off after") == 360, self.get("Turn off after"))
+        lamp.state["dvalue"] = 51
+        await asyncio.sleep(6)
+        self.sent("the lamp's timer is left alone at first")
+        lamp.state["dvalue"] = 50
+        await asyncio.sleep(6)
+        self.sent("then restarted", "delay_off 60")
+        lamp.set_props(power="off")
+        lamp.state["dvalue"] = 0  # as the real lamp does
+        await asyncio.sleep(6)
+        self.check("turning the lamp off cancels it", self.get("Turn off after") == 0)
+        lamp.set_props(power="on")
+        await asyncio.sleep(6)
+        self.sent("and it stays cancelled")
+        api.number_command(timer.key, 360)
+        await asyncio.sleep(1)
+        api.number_command(timer.key, 30)
+        await asyncio.sleep(6)
+        self.sent("a short timer replaces a long one", "delay_off 60", "delay_off 30")
+        self.check("and shows", self.get("Turn off after") == 30)
+        api.number_command(timer.key, 61)
+        await asyncio.sleep(1)
+        lamp.state["dvalue"] = 59
+        await asyncio.sleep(66)
+        self.sent("the lamp gets the last hour", "delay_off 60", "delay_off 60")
+        lamp.state["dvalue"] = 45
+        await asyncio.sleep(6)
+        self.sent("and is then left to finish")
+        self.check("showing the lamp's own time", self.get("Turn off after") == 45)
+        api.number_command(timer.key, 0)
+        await asyncio.sleep(1)
+        lamp.sets.clear()
+
         lamp.set_props(power="off")
         await asyncio.sleep(0.7)
         self.check("a touch key shows at once", not self.get("Main light") and not self.get("Ambient light"))
@@ -266,9 +313,10 @@ async def main(form):
     log = Path(tempfile.gettempdir()) / f"philips-lamp-test-{form}.log"
     with log.open("w") as out:
         program = subprocess.Popen([PROGRAM], stdout=out, stderr=out)
-        lamp_task = asyncio.create_task(lamp.run())
+        lamp_task = None
         try:
-            await test.connect()
+            await test.connect()  # a new build can take seconds to start
+            lamp_task = asyncio.create_task(lamp.run())
             await test.start_up()
             if form == "commas":
                 await test.everything_else()
@@ -276,7 +324,8 @@ async def main(form):
             test.check("every line was answered as documented", not lamp.bad_answers, lamp.bad_answers[:5])
         finally:
             program.terminate()
-            lamp_task.cancel()
+            if lamp_task:
+                lamp_task.cancel()
             os.unlink(PORT)
     print(f"{form}: {test.failures} failures, log in {log}")
     return test.failures

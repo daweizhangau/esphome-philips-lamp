@@ -75,9 +75,9 @@ Method names and meanings come from [P]. "Tested" means the lamp accepted the co
 | `set_amb_bright` | 1 to 100 | Tested. 0 is refused |
 | `set_eyecare` | `"on"`, `"off"` | Tested. Also sends `props eyecare ...` |
 | `set_user_scene` | 1 to 3 | Tested. 4 and 5 are refused, although [P] gives 1 to 4 |
-| `delay_off` | minutes, 0 cancels | Tested with 5 and 0 |
-| `enable_bl` | `"on"`, `"off"` | Smart night light. `"on"` accepted while already on |
-| `set_notifyuser` | `"on"`, `"off"` | Eye fatigue reminder. Not tested |
+| `delay_off` | 0 to 60 minutes, 0 cancels | Tested. 61, 120, 240, 360, 1440 and 65535 are refused, and a running timer keeps going. Sending it again restarts the timer |
+| `enable_bl` | `"on"`, `"off"` | Smart night light. Both are accepted |
+| `set_notifyuser` | `"on"`, `"off"` | Eye fatigue reminder. Both are accepted |
 
 ## Reading the state
 
@@ -94,7 +94,7 @@ Property names are from [P], the format from [L].
 | `ambstatus`, `ambvalue` | Ambient light setting, brightness in % |
 | `eyecare`, `scene_num` | Eye-care mode, its scene |
 | `bls`, `notifystatus` | Smart night light, eye fatigue reminder |
-| `dvalue` | Minutes until the lamp turns off |
+| `dvalue` | Minutes until the lamp turns off, 0 if no timer is set. Counts down once a minute [L] |
 
 Names must be separated by commas: with spaces, only the last value comes back [L]. An unknown name gives an empty
 `result` [L].
@@ -104,6 +104,10 @@ Names must be separated by commas: with spaces, only the last value comes back [
 - The ambient light can't run alone. `enable_amb "on"` turns the main light on, even if `ambstatus` was already on [L].
 - `set_power "off"` turns both lights off, but `ambstatus` stays `"on"`. The ambient light is lit only if `power` and
   `ambstatus` are both on [L].
+- Only `delay_off` itself restarts a running off timer. Changing either light's brightness, the ambient light, eye-care
+  mode, the scene, `enable_bl` or `set_notifyuser`, or sending `set_power "on"`, leaves it running [L].
+- `set_power "off"` cancels the off timer. When the timer runs out, the lamp sends `props power "off"`. Restarting the
+  Wi-Fi module does not affect it. `delay_off` is also accepted while the lamp is off [L].
 - `enable_amb` changes were not announced with `props`, so the state has to be polled [L].
 - In eye-care mode the lamp sets `bright` by itself [L]. With the mode off, changing the scene did not change the
   brightness [L].
@@ -116,5 +120,4 @@ Names must be separated by commas: with spaces, only the last value comes back [
 
 - How often this lamp sends `get_down`. Xiaomi recommends every 200 ms [X1].
 - What it sends when each touch key is pressed.
-- The highest value `delay_off` accepts.
 - Whether other controller versions, or `philips.light.sread2`, behave the same.

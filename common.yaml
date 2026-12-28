@@ -79,7 +79,9 @@ select:
 number:
   - platform: philips_sread
     delay_off:
-      name: Turn off after
+      name: Turn off after  # minutes, 0 is off
+      max_value: 360
+      step: 1
 
 binary_sensor:
   - platform: philips_sread

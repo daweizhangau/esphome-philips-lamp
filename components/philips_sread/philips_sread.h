@@ -82,6 +82,7 @@ class PhilipsSread : public PollingComponent, public uart::UARTDevice {
   void queue_status_();
   void status_failed_();
   void next_single_status_();
+  int update_long_timer_(int lamp_minutes);
   void handle_line_(const std::string &raw_line);
   void handle_result_(const std::string &args);
   void handle_props_(const std::string &args);
@@ -112,6 +113,8 @@ class PhilipsSread : public PollingComponent, public uart::UARTDevice {
   switch_::Switch *switches_[3]{};
   select::Select *scene_select_{nullptr};
   number::Number *delay_off_number_{nullptr};
+  int long_timer_minutes_{0};  // 0 while the lamp's own timer is enough
+  uint32_t long_timer_since_{0};
   text_sensor::TextSensor *model_text_sensor_{nullptr};
   text_sensor::TextSensor *mcu_version_text_sensor_{nullptr};
   text_sensor::TextSensor *last_message_text_sensor_{nullptr};

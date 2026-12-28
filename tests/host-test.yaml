@@ -41,7 +41,7 @@ select:
     scene: {name: Scene}
 number:
   - platform: philips_sread
-    delay_off: {name: Turn off after}
+    delay_off: {name: Turn off after, step: 5}
 binary_sensor:
   - platform: philips_sread
     lamp_link: {name: Lamp link}

@@ -20,6 +20,8 @@ static constexpr size_t MAX_QUEUE = 12;
 static constexpr uint32_t RESULT_TIMEOUT_MS = 1000;  // likewise
 static constexpr uint32_t LINK_TIMEOUT_MS = 5000;
 static constexpr uint32_t SILENCE_REPORT_MS = 30000;
+static constexpr int LAMP_MAX_MINUTES = 60;          // the lamp refuses a longer delay_off
+static constexpr int RENEW_AT_MINUTES = 50;
 static const char *const STATUS_PROPS[] = {"power",   "bright",    "notifystatus", "ambstatus", "ambvalue",
                                            "eyecare", "scene_num", "bls",          "dvalue"};
 static constexpr size_t STATUS_PROP_COUNT = sizeof(STATUS_PROPS) / sizeof(STATUS_PROPS[0]);
@@ -115,7 +117,33 @@ void PhilipsSread::write_switch(SwitchKind kind, bool on) {
   this->queue_(CommandType::SET, SWITCH_METHODS[(int) kind], on_off(on));
 }
 void PhilipsSread::write_scene(int number) { this->queue_(CommandType::SET, "set_user_scene", to_string(number)); }
-void PhilipsSread::write_delay_off(int minutes) { this->queue_(CommandType::SET, "delay_off", to_string(minutes)); }
+void PhilipsSread::write_delay_off(int minutes) {
+  this->long_timer_minutes_ = minutes > LAMP_MAX_MINUTES ? minutes : 0;
+  this->long_timer_since_ = millis();
+  this->queue_(CommandType::SET, "delay_off", to_string(std::min(minutes, LAMP_MAX_MINUTES)));
+}
+
+/// Longer timers than the lamp allows: keep restarting the lamp's own timer until it can do the rest.
+/// If this module stops, the lamp still turns itself off within an hour.
+/// Takes the minutes left on the lamp's timer, returns the minutes left in total.
+int PhilipsSread::update_long_timer_(int lamp_minutes) {
+  if (this->long_timer_minutes_ == 0)
+    return lamp_minutes;
+  if (lamp_minutes == 0) {
+    // The lamp drops its timer when it's turned off
+    this->long_timer_minutes_ = 0;
+    return 0;
+  }
+  const int left = this->long_timer_minutes_ - (int) ((millis() - this->long_timer_since_) / 60000);
+  if (left <= LAMP_MAX_MINUTES) {
+    this->long_timer_minutes_ = 0;
+    if (lamp_minutes != left)
+      this->queue_(CommandType::SET, "delay_off", to_string(std::max(left, 1)));
+  } else if (lamp_minutes <= RENEW_AT_MINUTES) {
+    this->queue_(CommandType::SET, "delay_off", to_string(LAMP_MAX_MINUTES));
+  }
+  return std::max(left, 1);
+}
 
 bool PhilipsSread::set_pending_() const {
   if (this->in_flight_.has_value() && this->in_flight_->type == CommandType::SET)
@@ -439,9 +467,10 @@ void PhilipsSread::apply_prop_(const std::string &name, const std::string &value
     }
   } else if (name == "dvalue") {
     if (number.has_value()) {
+      const int minutes = this->update_long_timer_(*number);
       auto *delay = this->delay_off_number_;
-      if (delay != nullptr && (!delay->has_state() || delay->state != *number))
-        delay->publish_state(*number);
+      if (delay != nullptr && (!delay->has_state() || delay->state != minutes))
+        delay->publish_state(minutes);
       return;
     }
   }
