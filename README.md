@@ -28,31 +28,55 @@ The ambient light can't run without the main light. That is how the lamp works, 
 
 ## First flash
 
-You need ESPHome 2026.12.2 or newer, a USB-to-serial adapter **set to 3.3 V**, and a push button.
+You need a USB-to-serial adapter **set to 3.3 V**, a push button, and ESPHome 2026.12.2 or newer. To install ESPHome and
+esptool in their own environment:
 
-1. Copy `secrets.yaml.example` to `secrets.yaml` and fill it in. Git ignores it.
-2. With the lamp unplugged, connect the adapter: TX to TP17, RX to TP16, GND to TP18. Leave its power pin unconnected.
-   Solder the button across the empty R12 pads.
-3. Hold the button while plugging the lamp in, and let go after 2 seconds. The module now waits for esptool. Do this
-   again whenever esptool can't connect.
-4. Back up the original software, twice, and check that both files are the same. Keep them private: they can contain
-   your Wi-Fi password.
+    python3 -m venv venv
+    source venv/bin/activate
+    pip install "esphome>=2026.12.2"
 
-       esptool --chip esp8266 --port PORT --baud 115200 --before no-reset --after no-reset-stub --stub-version 1 \
-         read-flash 0 0x200000 backup.bin
+1. Copy `secrets.yaml.example` to `secrets.yaml` and fill it in. The Wi-Fi must be 2.4 GHz. Git ignores this file.
+   If you already have one of these lamps running, first do [More than one lamp](#more-than-one-lamp).
+2. Build: `esphome compile lamp.yaml`
+3. With the lamp unplugged, connect the adapter: TX to TP17, RX to TP16, GND to TP18. Leave its power pin unconnected,
+   because the lamp's own power adapter powers the board. Solder the button across the empty R12 pads.
+4. Plug in USB and find the adapter's port, on a Mac with `ls /dev/cu.usb*`. Use it as `PORT` below.
+5. Hold the button while plugging the lamp in, and let go after 2 seconds. The module checks the button only as it powers
+   up, and then waits for esptool. If esptool can't connect, unplug the lamp for 5 seconds and do this again.
+6. Back up the original software. Without a backup there is no way back. Keep it private: it can contain your Wi-Fi
+   password. Read it twice and check that both files are the same:
 
-5. Build and flash:
+       esptool --chip esp8266 --port PORT --baud 115200 --before no-reset --after no-reset-stub --stub-version 1 read-flash 0 0x200000 backup1.bin
+       esptool --chip esp8266 --port PORT --baud 115200 --before no-reset --after no-reset-stub --stub-version 1 read-flash 0 0x200000 backup2.bin
+       cmp backup1.bin backup2.bin && echo same
 
-       esphome compile lamp.yaml
-       esptool --chip esp8266 --port PORT --baud 115200 --before no-reset --after no-reset-stub --stub-version 1 \
-         write-flash --erase-all --flash-size 2MB 0x0 .esphome/build/philips-lamp/.pioenvs/philips-lamp/firmware.factory.bin
+7. Erase the original software, write the new one, and check it:
 
-6. Unplug the lamp and plug it in again without the button. Home Assistant should discover it.
+       FW=.esphome/build/philips-lamp/.pioenvs/philips-lamp/firmware.factory.bin
+       esptool --chip esp8266 --port PORT --baud 115200 --before no-reset --after no-reset-stub --stub-version 1 write-flash --erase-all --flash-size 2MB 0x0 $FW
+       esptool --chip esp8266 --port PORT --baud 115200 --before no-reset --after no-reset-stub --stub-version 1 verify-flash --flash-size 2MB 0x0 $FW
 
-`--stub-version 1` is there because esptool's newer helper program stalled on this module. To go back, write your backup
-to `0x0` in the same way.
+8. Unplug the lamp, then USB. Remove the adapter's wires, reconnect the LEDs if you disconnected them, and put the lamp
+   back together. **Don't switch the lights on, from Home Assistant or the touch keys, while the LEDs are disconnected.**
+9. Plug the lamp in without pressing the button. Home Assistant should discover it within a minute or so. If it asks for
+   an encryption key, that is `api_key` from `secrets.yaml`.
+
+`--stub-version 1` is there because esptool's newer helper program stalled on this module, and faster speeds lost data.
+To go back, write your backup to `0x0` in the same way.
 
 Later updates go over Wi-Fi: `esphome run lamp.yaml --device philips-lamp.local`
+
+## More than one lamp
+
+Give each lamp its own name, or they clash on the network and an update can go to the wrong one. Copy `lamp.yaml` to
+`lamp-2.yaml` and add this at the top:
+
+    substitutions:
+      name: philips-lamp-2
+      friendly_name: Philips Lamp 2
+
+Then use `lamp-2.yaml` and `philips-lamp-2` in place of `lamp.yaml` and `philips-lamp` in every command and path above.
+Both lamps can share `secrets.yaml`.
 
 ## Tests
 
