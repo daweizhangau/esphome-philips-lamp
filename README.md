@@ -27,6 +27,7 @@ The ambient light can't run without the main light. That is how the lamp works, 
 - `lamp.yaml`: the config to build. `common.yaml`: pins, Wi-Fi and entities.
 - `components/philips_sread`: the ESPHome component.
 - `PROTOCOL.md`: the serial protocol between the Wi-Fi module and the lamp, with sources.
+- `docs/wiring.png`: where to connect the adapter and the button.
 - `tests`: runs the component against a simulated lamp.
 
 ## First flash
@@ -43,6 +44,9 @@ esptool in their own environment:
 2. Build: `esphome compile lamp.yaml`
 3. With the lamp unplugged, connect the adapter: TX to TP17, RX to TP16, GND to TP18. Leave its power pin unconnected,
    because the lamp's own power adapter powers the board. Solder the button across the empty R12 pads.
+
+   ![The lamp's board, with TP16, TP17, TP18 and R12 marked](docs/wiring.png)
+
 4. Plug in USB and find the adapter's port, on a Mac with `ls /dev/cu.usb*`. Use it as `PORT` below.
 5. Hold the button while plugging the lamp in, and let go after 2 seconds. The module checks the button only as it powers
    up, and then waits for esptool. If esptool can't connect, unplug the lamp for 5 seconds and do this again.
